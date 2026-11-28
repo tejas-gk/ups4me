@@ -1,0 +1,52 @@
+[project]
+name = "ups4me-backend"
+version = "0.1.0"
+description = "UPS4ME CRM backend (FastAPI)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30",
+    "alembic>=1.14",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "email-validator>=2.2",
+    "redis>=5.2",
+    "arq>=0.26",
+    "argon2-cffi>=23.1",
+    "pyjwt>=2.10",
+    "cryptography>=44.0",
+    "aiosmtplib>=3.0",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.20",
+    "httpx>=0.28",
+    "reportlab>=4.2",
+    "openpyxl>=3.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.9",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# B008: FastAPI's Depends() in defaults is idiomatic. UP046: Generic[T] is clearer here.
+ignore = ["B008", "UP046"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+
+[tool.setuptools]
+packages = ["app"]

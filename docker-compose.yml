@@ -1,0 +1,79 @@
+# ============================================================================
+# UPS4ME — single compose file managing the whole stack.
+# db & redis are NOT published on the host's default ports (host already runs
+# postgres:5432 / redis:6379); they are exposed only on localhost alt-ports for
+# development/debugging. api & web are published to localhost for host nginx.
+# ============================================================================
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file: infra/.env.backend
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:55432:5432"   # dev/debug only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "127.0.0.1:63790:6379"   # dev/debug only
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+    image: ups4me-backend
+    restart: unless-stopped
+    command: ["api"]
+    env_file: infra/.env.backend
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8100:8000"
+
+  worker:
+    image: ups4me-backend
+    restart: unless-stopped
+    command: ["worker"]
+    env_file: infra/.env.backend
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
+
+  web:
+    build:
+      context: ./apps/web
+    image: ups4me-web
+    restart: unless-stopped
+    env_file: infra/.env.apps.web
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "127.0.0.1:3100:3000"
+
+volumes:
+  db_data:
+  redis_data:

@@ -1,0 +1,4 @@
+tags:
+  live:
+    # Integration tests that require a running backend (docker compose up).
+    # Exclude in CI with: flutter test --exclude-tags live

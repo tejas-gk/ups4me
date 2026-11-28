@@ -1,0 +1,46 @@
+# ---- Python (backend) ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# ---- Node / Next.js (apps/web) ----
+node_modules/
+.next/
+out/
+build/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ---- Env files with real secrets — never commit these ----
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# ---- Dev-only artifacts — never commit these (local development only) ----
+TEST_ACCOUNTS.local.md
+backend/app/seed/dev_accounts.py
+docker-compose.override.yml
+docker-compose.dev.yml
+*.local.md
+
+# ---- OS / editor ----
+.DS_Store
+*.log
+
+# ---- Android release signing + store bundles — never commit these ----
+*.jks
+*.keystore
+key.properties
+*.aab
+*.apk

@@ -1,0 +1,153 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../app/providers.dart';
+import '../../common/ui.dart';
+import '../../core/network/api_error.dart';
+import '../../data/models/service_report.dart';
+
+/// Service-visit readiness checklist (mirrors the install checklist, SOW §22).
+/// Saving with every required item checked advances the ticket to in-progress.
+class ServiceChecklistScreen extends ConsumerStatefulWidget {
+  const ServiceChecklistScreen({super.key, required this.serviceId});
+
+  final String serviceId;
+
+  @override
+  ConsumerState<ServiceChecklistScreen> createState() => _ServiceChecklistScreenState();
+}
+
+class _ServiceChecklistScreenState extends ConsumerState<ServiceChecklistScreen> {
+  List<ServiceChecklistItem>? _items;
+  Object? _error;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final items = await ref.read(serviceRepositoryProvider).getChecklist(widget.serviceId);
+      if (mounted) setState(() => _items = items);
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  bool get _allRequiredChecked =>
+      _items != null &&
+      _items!.isNotEmpty &&
+      _items!.where((i) => i.required).every((i) => i.checked);
+
+  Future<void> _save() async {
+    final items = _items;
+    if (items == null) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(serviceRepositoryProvider).saveChecklist(widget.serviceId, items);
+      ref.invalidate(serviceChecklistProvider(widget.serviceId));
+      ref.invalidate(serviceProvider(widget.serviceId));
+      await ref.read(servicesProvider.notifier).refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(_allRequiredChecked ? 'Checklist complete — visit in progress' : 'Checklist saved'),
+        ));
+      Navigator.of(context).pop();
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: HeroAppBar(title: const Text('Service checklist')),
+      body: _buildBody(),
+      bottomNavigationBar: _items == null
+          ? null
+          : SafeArea(
+              minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: PrimaryButton(
+                label: _allRequiredChecked ? 'Save — start work' : 'Save checklist',
+                icon: LucideIcons.check,
+                loading: _saving,
+                onPressed: _save,
+              ),
+            ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_error != null) {
+      return ErrorRetry(
+        message: _error.toString(),
+        onRetry: () {
+          setState(() => _error = null);
+          _load();
+        },
+      );
+    }
+    final items = _items;
+    if (items == null) return const LoadingView();
+    final done = items.where((i) => i.checked).length;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              IconTile(
+                icon: done == items.length && items.isNotEmpty
+                    ? LucideIcons.shieldCheck
+                    : LucideIcons.clipboardList,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('$done of ${items.length} checks complete',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        for (final item in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AppCard(
+              padding: EdgeInsets.zero,
+              onTap: () => setState(() => item.checked = !item.checked),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  children: [
+                    Checkbox(
+                      value: item.checked,
+                      onChanged: (v) => setState(() => item.checked = v ?? false),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        item.label + (item.required ? '' : '  (optional)'),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
