@@ -27,10 +27,16 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
 
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     const origin = req.headers.get("origin");
-    if (origin && origin !== req.nextUrl.origin) {
+    const proto = req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "");
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? req.nextUrl.host;
+    const forwardedOrigin = `${proto}://${host}`;
+    const allowed = new Set([req.nextUrl.origin, forwardedOrigin]);
+    const site = process.env.NEXT_PUBLIC_SITE_URL;
+    if (site) allowed.add(site.replace(/\/$/, ""));
+    if (origin && !allowed.has(origin)) {
       return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
     }
-    if (req.headers.get("sec-fetch-site") === "cross-site") {
+    if (!origin && req.headers.get("sec-fetch-site") === "cross-site") {
       return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
     }
   }
