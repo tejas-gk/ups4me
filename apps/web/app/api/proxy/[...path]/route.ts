@@ -18,12 +18,12 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
     return NextResponse.json({ error: "Invalid path" }, { status: 400 });
   }
   const base = new URL(apiUrl("/"));
-  const resolved = new URL(apiUrl(`/${path.join("/")}`));
+  const upstreamPath = `/${path.join("/")}`;
+  const resolved = new URL(apiUrl(upstreamPath));
   if (!resolved.pathname.startsWith(base.pathname)) {
     return NextResponse.json({ error: "Invalid path" }, { status: 400 });
   }
-  const search = req.nextUrl.search;
-  const target = `${resolved.pathname}${search}`;
+  const target = `${upstreamPath}${req.nextUrl.search}`;
 
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     const origin = req.headers.get("origin");
