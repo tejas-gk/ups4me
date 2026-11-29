@@ -149,8 +149,11 @@ wait_for_health() {
 
 deploy() {
   check_env
-  require_tools docker git curl
+  require_tools docker git curl flock
   docker compose version >/dev/null 2>&1 || die "Docker Compose plugin is required"
+
+  exec 9>/var/lock/ups4me-deploy.lock
+  flock -n 9 || die "Another deploy is already running"
 
   if [ -n "$(git status --porcelain)" ]; then
     die "Working tree has local changes — commit, stash, or clean them before deploying"
@@ -195,17 +198,56 @@ status() {
   curl -fsS -o /dev/null -w "web HTTP %{http_code}\n" "$WEB_URL" || true
 }
 
+auto_deploy() {
+  check_env
+  require_tools docker git curl flock
+  docker compose version >/dev/null 2>&1 || die "Docker Compose plugin is required"
+
+  exec 9>/var/lock/ups4me-deploy.lock
+  flock -n 9 || { info "Deploy already running; skipping"; exit 0; }
+
+  local before after
+  before="$(git rev-parse HEAD)"
+  git fetch origin main
+  after="$(git rev-parse origin/main)"
+  if [ "$before" = "$after" ]; then
+    info "No new commits on origin/main"
+    exit 0
+  fi
+
+  if [ -n "$(git status --porcelain)" ]; then
+    die "Working tree has local changes — refusing auto deploy"
+  fi
+
+  info "Pulling $before -> $after"
+  git merge --ff-only origin/main
+
+  info "Backing up database before migrations"
+  backup
+
+  info "Building images"
+  compose build
+
+  info "Starting services"
+  compose up -d --remove-orphans
+
+  wait_for_health
+  compose ps
+  info "Auto deploy complete ($after)"
+}
+
 usage() {
   cat <<EOF
 Usage: bash infra/deploy.sh [command] [args]
 
 Commands:
-  init     One-time setup: generate env files, build, start, provision TLS
-  deploy   Pull, back up, build, restart, health check (default)
-  backup   Dump the compose Postgres database to ${BACKUP_DIR}
-  tls      Re-run nginx/certbot provisioning (also renews certs)
-  status   Show service status and local health checks
-  logs     Follow compose logs (optionally pass service names)
+  init         One-time setup: generate env files, build, start, provision TLS
+  deploy       Pull, back up, build, restart, health check (default)
+  auto-deploy  If origin/main has new commits, ff-only pull + build + deploy (CI/webhook safe)
+  backup       Dump the compose Postgres database to ${BACKUP_DIR}
+  tls          Re-run nginx/certbot provisioning (also renews certs)
+  status       Show service status and local health checks
+  logs         Follow compose logs (optionally pass service names)
 
 Override domains for init: FRONTEND_DOMAIN=... API_DOMAIN=...
 Override certificate email: CERT_EMAIL=...
@@ -221,6 +263,7 @@ fi
 case "$command_name" in
   init) init "$@" ;;
   deploy) deploy "$@" ;;
+  auto-deploy) auto_deploy "$@" ;;
   backup) backup "$@" ;;
   tls) provision_tls "$@" ;;
   status) status "$@" ;;
